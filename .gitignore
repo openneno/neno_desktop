@@ -1,0 +1,5 @@
+/build/
+/.mygo/
+/.vscode/
+/.idea/
+.DS_Store

@@ -1,0 +1,25 @@
+{
+  "name": "NENO",
+  "slug": "neno",
+  "identifier": "com.openneno.neno",
+  "version": "0.2.0",
+  "copyright": "© 2026 openneno",
+  "license": "GPL-3.0-or-later",
+  "out": "build",
+  "resourcesExclude": [
+    "icons",
+    "notion",
+    "cat.png"
+  ],
+  "linux": {
+    "comment": "卡片笔记, 数据保存在你自己的 GitHub 仓库",
+    "categories": [
+      "Office",
+      "Utility"
+    ]
+  },
+  "updates": {
+    "publicKey": "DdXvJQcPrP3EVoP779RQk7Ch1mmTaTFmPK+rYBpRhc4=",
+    "github": "openneno/neno_desktop"
+  }
+}
