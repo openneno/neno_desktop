@@ -106,24 +106,34 @@ func main() {
 			}
 		})
 
-		tray, err := mygo.NewTray(mygo.TrayOptions{
-			ID:      "neno",
-			Icon:    trayIcon,
-			ToolTip: "NENO",
-			Menu: mygo.NewMenu([]*mygo.MenuItem{
-				{Label: "打开 NENO", Accelerator: quickNoteShortcut, Click: func(*mygo.MenuItem, *mygo.Window) { show() }},
-				{Label: "立即同步", Click: func(*mygo.MenuItem, *mygo.Window) { engine.SyncNow() }},
-				mygo.Separator(),
-				{Label: "退出", Click: func(*mygo.MenuItem, *mygo.Window) {
-					quitting = true
-					app.Quit()
-				}},
-			}),
+		trayMenu := mygo.NewMenu([]*mygo.MenuItem{
+			{Label: "打开 NENO", Accelerator: quickNoteShortcut, Click: func(*mygo.MenuItem, *mygo.Window) { show() }},
+			{Label: "立即同步", Click: func(*mygo.MenuItem, *mygo.Window) { engine.SyncNow() }},
+			mygo.Separator(),
+			{Label: "退出", Click: func(*mygo.MenuItem, *mygo.Window) {
+				quitting = true
+				app.Quit()
+			}},
 		})
+		// 托盘图标: 左键单击打开窗口, 右键弹出菜单。图标设置了菜单时单击只会打开菜单,
+		// 所以平时不设置菜单, 右键时临时设置并弹出。Linux 的 AppIndicator 必须有菜单。
+		opts := mygo.TrayOptions{ID: "neno", Icon: trayIcon, ToolTip: "NENO"}
+		if runtime.GOOS == "linux" {
+			opts.Menu = trayMenu
+		}
+		tray, err := mygo.NewTray(opts)
 		if err != nil {
 			log.Printf("创建托盘图标失败: %v", err)
+		} else {
+			tray.OnClick(show)
+			if runtime.GOOS != "linux" {
+				tray.OnRightClick(func() {
+					tray.SetMenu(trayMenu)
+					tray.PopUpMenu()
+					tray.SetMenu(nil)
+				})
+			}
 		}
-		_ = tray
 
 		if err := mygo.GlobalShortcut.Register(quickNoteShortcut, func() {
 			show()

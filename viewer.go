@@ -31,7 +31,19 @@ func (a *App) openViewer(items []viewerItem, index int) {
 	a.viewer = viewerState{open: true, items: items, index: min(max(index, 0), len(items)-1)}
 }
 
+// viewerBitmap 返回查看用的图片; 大图还在加载时先显示缩略图。
 func (a *App) viewerBitmap(it viewerItem) *ui.Bitmap {
+	if it.bmp != nil {
+		return it.bmp
+	}
+	if bmp := a.viewBitmap(it.img); bmp != nil {
+		return bmp
+	}
+	return a.noteBitmap(it.img)
+}
+
+// thumbOf 返回底部缩略图条用的小图。
+func (a *App) thumbOf(it viewerItem) *ui.Bitmap {
 	if it.bmp != nil {
 		return it.bmp
 	}
@@ -51,6 +63,18 @@ func (a *App) pictureDialog(c *ui.Context) {
 		v.open = false
 	}
 	white := ui.RGB(255, 255, 255)
+	if !v.open {
+		if len(a.views) > 0 && !a.share.open {
+			a.releaseViews() // 关闭后释放大图
+		}
+		return
+	}
+	// 提前准备相邻的两张, 切换时不用等
+	for _, i := range []int{v.index - 1, v.index + 1} {
+		if i >= 0 && i < len(v.items) && v.items[i].bmp == nil {
+			a.viewBitmap(v.items[i].img)
+		}
+	}
 	ui.DialogBase(c, &v.open, func(backdrop, panel ui.Element) {
 		backdrop.Background(ui.RGBA(10, 10, 12, 0.95))
 		panel.Fill().Label("查看图片")
@@ -117,7 +141,7 @@ func (a *App) pictureDialog(c *ui.Context) {
 				ui.Column(c).AlignItems(ui.Center).Gap(10).Padding(0, 0, 20, 0).Shrink(0).Children(func() {
 					ui.Row(c).Gap(8).Children(func() {
 						for i, it := range v.items {
-							bmp := a.viewerBitmap(it)
+							bmp := a.thumbOf(it)
 							th := ui.Box(c.Key(i)).Size(44, 44).Radius(8).Clip().Cursor(ui.CursorPointer).
 								Role(ui.RoleButton).Label(fmt.Sprintf("第 %d 张", i+1)).Background(ui.RGBA(255, 255, 255, 0.08))
 							switch {

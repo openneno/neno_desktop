@@ -52,6 +52,7 @@ type composer struct {
 
 // pendingImage 是编辑器中的一张图片: 已保存的(img)或刚添加的(data)。
 type pendingImage struct {
+	id     int
 	img    neno.Image
 	data   []byte
 	suffix string
@@ -94,14 +95,30 @@ func (cp *composer) addImageFile(path string) {
 	cp.addImageData(data, strings.TrimPrefix(filepath.Ext(path), "."))
 }
 
+// addImageData 添加一张图片, 在后台解码预览(只保留缩小后的图), 原始数据在发送时保存。
 func (cp *composer) addImageData(data []byte, suffix string) {
-	bmp, err := ui.DecodeBitmap(data)
-	if err != nil {
-		cp.err = "不支持的图片格式"
-		return
-	}
-	cp.images = append(cp.images, pendingImage{data: data, suffix: strings.ToLower(suffix), bmp: bmp})
+	a := cp.a
+	a.clipSeq++
+	id := a.clipSeq
+	cp.images = append(cp.images, pendingImage{id: id, data: data, suffix: strings.ToLower(suffix)})
 	cp.err = ""
+	go func() {
+		bmp, err := decodePending(data)
+		a.post(func() {
+			for i := range cp.images {
+				if cp.images[i].id != id {
+					continue
+				}
+				if err != nil {
+					cp.images = append(cp.images[:i:i], cp.images[i+1:]...)
+					cp.err = "不支持的图片格式"
+				} else {
+					cp.images[i].bmp = bmp
+				}
+				return
+			}
+		})
+	}()
 }
 
 func (cp *composer) pickImages() {

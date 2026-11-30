@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
@@ -301,41 +300,6 @@ func (a *App) toast(msg string) {
 }
 
 // ---------- 图片 ----------
-
-type bitmapEntry struct {
-	bmp     *ui.Bitmap
-	loading bool
-	missing bool
-}
-
-// noteBitmap 返回笔记图片的缩略图, 第一次时在后台读取。
-func (a *App) noteBitmap(img neno.Image) *ui.Bitmap {
-	e := a.bitmaps[img.Key]
-	if e == nil {
-		e = &bitmapEntry{loading: true}
-		a.bitmaps[img.Key] = e
-		go func() {
-			path := a.store.MediaFile(neno.KindPic, img.Key)
-			var bmp *ui.Bitmap
-			if path != "" {
-				if data, err := os.ReadFile(path); err == nil {
-					bmp, _ = ui.DecodeBitmap(data)
-				}
-			}
-			a.post(func() {
-				e.loading = false
-				e.bmp = bmp
-				e.missing = bmp == nil
-				if e.missing {
-					// 图片可能还没有同步下来, 稍后再试
-					delete(a.bitmaps, img.Key)
-					a.bitmapRetry = time.Now().Add(5 * time.Second)
-				}
-			})
-		}()
-	}
-	return e.bmp
-}
 
 func (a *App) thumbnail(c *ui.Context, images []neno.Image, index int) {
 	img := images[index]

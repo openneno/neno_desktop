@@ -108,7 +108,8 @@ type App struct {
 
 	md         markdown.Options
 	mdCache    map[string]mdEntry
-	bitmaps    map[string]*bitmapEntry
+	bitmaps    map[string]*bitmapEntry // 缩略图
+	views      map[string]*bitmapEntry // 查看大图用的图片, 只保留几张
 	catBitmap  *ui.Bitmap
 	paletteKey string
 	pal        palette
@@ -129,6 +130,7 @@ func newApp(ctx context.Context, store *neno.Store, engine *neno.Engine, cfg *co
 		clipUIs:     map[string]*clipUI{},
 		mdCache:     map[string]mdEntry{},
 		bitmaps:     map[string]*bitmapEntry{},
+		views:       map[string]*bitmapEntry{},
 		version:     1,
 	}
 	a.isDark = mygo.Theme.IsDark

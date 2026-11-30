@@ -156,7 +156,7 @@ func (a *App) shareCard(c *ui.Context, n *neno.Note, tpl string) ui.Element {
 				}
 				ui.Grid(c).Columns(cols).Gap(6).Margin(18, 0, 0, 0).Children(func() {
 					for _, img := range imgs {
-						bmp := a.noteBitmap(img)
+						bmp := a.viewBitmap(img)
 						if bmp == nil {
 							ui.Box(c.Key(img.Key)).AspectRatio(1).Radius(10).Background(cc.line)
 							continue
