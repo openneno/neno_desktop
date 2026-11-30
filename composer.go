@@ -351,20 +351,36 @@ type composerOptions struct {
 	compact bool
 	// noHint: 不显示"Ctrl ↵ 发送"(窗口中已经有提示)
 	noHint bool
+	// bare: 没有卡片外框, 编辑器铺满所在的区域(快速记录小窗)
+	bare bool
+	// hint 和 sendLabel 替换工具栏右侧的提示和按钮文字
+	hint      string
+	sendLabel string
 }
 
 func (a *App) composerView(c *ui.Context, cp *composer, o composerOptions) {
 	p := a.pal
 	svc := c.Services()
-	box := ui.Column(c).Background(p.surface).Radius(12).Border(1, p.line).Shadow(0, 1, 2, 0, p.shadow)
-	if box.FocusWithin() {
-		box.Border(1.5, p.primary)
+	var box ui.Element
+	padTop, padX := float32(14), float32(16)
+	if o.bare {
+		box = ui.Column(c).Grow(1).MinHeight(0)
+		padTop, padX = 10, 22
+	} else {
+		box = ui.Column(c).Background(p.surface).Radius(12).Border(1, p.line).Shadow(0, 1, 2, 0, p.shadow)
+		if box.FocusWithin() {
+			box.Border(1.5, p.primary)
+		}
 	}
 	if box.FocusLeft() && cp.empty() && o.onBlurEmpty != nil {
 		o.onBlurEmpty()
 	}
 	if box.FileDragOver() {
-		box.Border(1.5, p.primary).Background(p.primarySoft)
+		if o.bare {
+			box.Background(p.primarySoft)
+		} else {
+			box.Border(1.5, p.primary).Background(p.primarySoft)
+		}
 	}
 	for _, f := range box.DroppedFiles() {
 		if isImageFile(f) {
@@ -372,7 +388,11 @@ func (a *App) composerView(c *ui.Context, cp *composer, o composerOptions) {
 		}
 	}
 	box.Children(func() {
-		ui.Box(c).Padding(14, 16, 6, 16).Children(func() {
+		area := ui.Box(c).Padding(padTop, padX, 6, padX)
+		if o.bare {
+			area.Grow(1).MinHeight(0)
+		}
+		area.Children(func() {
 			if cp.mdMode {
 				a.markdownArea(c, cp, o)
 				return
@@ -380,7 +400,7 @@ func (a *App) composerView(c *ui.Context, cp *composer, o composerOptions) {
 			ed := richtext.EditorBase(c, cp.doc, richtext.EditorOptions{
 				Label:         "笔记内容",
 				Placeholder:   cp.placeholder(),
-				Font:          ui.Font{Size: 15, LineHeight: 1.6},
+				Font:          cp.font(o),
 				OnKey:         cp.onKey(svc, o),
 				OnLinkCommand: func() { cp.linkURL, cp.linkOpen = cp.doc.Formatting().Link, true },
 				OnLink:        a.openLink,
@@ -392,14 +412,19 @@ func (a *App) composerView(c *ui.Context, cp *composer, o composerOptions) {
 					}
 					return false
 				},
-			}).MinHeight(o.minHeight).MaxHeight(o.maxHeight)
+			})
+			if o.bare {
+				ed.Fill()
+			} else {
+				ed.MinHeight(o.minHeight).MaxHeight(o.maxHeight)
+			}
 			if o.autoFocus {
 				ed.AutoFocus()
 			}
 			cp.updateTagCompletion()
 			if caret, ok := cp.doc.CaretRect(); ok && cp.completing() && ed.FocusWithin() {
-				caret.X += 16 // 编辑器在外框中的位置
-				caret.Y += 14
+				caret.X += padX // 编辑器在外框中的位置
+				caret.Y += padTop
 				a.tagPopup(c, cp, caret)
 			}
 		})
@@ -422,6 +447,14 @@ func (a *App) composerView(c *ui.Context, cp *composer, o composerOptions) {
 		}
 		a.composerToolbar(c, cp, o)
 	})
+}
+
+// font 返回编辑器的字体: 快速记录小窗的字大一些, 读起来更舒服。
+func (cp *composer) font(o composerOptions) ui.Font {
+	if o.bare {
+		return ui.Font{Size: 16, LineHeight: 1.7}
+	}
+	return ui.Font{Size: 15, LineHeight: 1.6}
 }
 
 // tagSpans 把编辑器中的 #标签 显示为主题色。
@@ -552,7 +585,11 @@ func (a *App) composerToolbar(c *ui.Context, cp *composer, o composerOptions) {
 		a.recordingBar(c, cp)
 		return
 	}
-	ui.Row(c).AlignItems(ui.Center).Gap(2).Padding(6, 10, 10, 10).BorderWidth(1, 0, 0, 0).BorderColor(p.line).Children(func() {
+	bar := ui.Row(c).AlignItems(ui.Center).Gap(2).Padding(6, 10, 10, 10).BorderWidth(1, 0, 0, 0).BorderColor(p.line)
+	if o.bare {
+		bar.Padding(8, 14, 10, 14).Shrink(0)
+	}
+	bar.Children(func() {
 		if tool(icHashtag, "插入标签", false).Clicked() {
 			cp.insertText("#")
 		}
@@ -586,13 +623,19 @@ func (a *App) composerToolbar(c *ui.Context, cp *composer, o composerOptions) {
 				o.onCancel()
 			}
 		} else {
-			if !o.compact && !o.noHint {
+			switch {
+			case o.hint != "":
+				ui.Text(c, o.hint).FontSize(12).TextColor(p.ink3).MarginEnd(10).NoWrap()
+			case !o.compact && !o.noHint:
 				ui.Text(c, "Ctrl ↵ 发送").FontSize(12).TextColor(p.ink3).MarginEnd(8).NoWrap()
 			}
 		}
 		label := "发送"
 		if cp.noteID != "" {
 			label = "保存"
+		}
+		if o.sendLabel != "" {
+			label = o.sendLabel
 		}
 		send := ui.PrimaryButton(c, label).Disabled(cp.empty() || cp.transcribing()).MinWidth(64)
 		if send.Clicked() {

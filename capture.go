@@ -13,7 +13,7 @@ import (
 
 const (
 	captureWidth  = 560
-	captureHeight = 280
+	captureHeight = 300
 )
 
 type captureState struct {
@@ -74,7 +74,8 @@ func (a *App) hideCapture() {
 	}
 }
 
-// captureView 是快速记录小窗的界面。
+// captureView 是快速记录小窗的界面: 整个窗口就是一张纸, 上面一行可以拖动的标题,
+// 中间是编辑器, 下面一行只有常用的工具和保存按钮。
 func (a *App) captureView(c *ui.Context) {
 	a.prepareFrame(c)
 	cs := &a.capture
@@ -82,31 +83,31 @@ func (a *App) captureView(c *ui.Context) {
 	if c.Shortcut(0, ui.KeyEscape) {
 		a.hideCapture()
 	}
-	ui.Column(c).Fill().Background(p.canvas).Border(1, p.lineStrong).Children(func() {
-		ui.Row(c).Height(40).Shrink(0).Gap(8).AlignItems(ui.Center).Padding(0, 8, 0, 14).DragWindow().Children(func() {
-			ui.Box(c).Size(20, 20).Radius(6).Background(p.primary).Center().Children(func() {
-				ui.Icon(c, icLogo).FontSize(12).TextColor(ui.RGB(255, 255, 255))
-			})
-			ui.Text(c, "快速记录").FontSize(13).Bold()
+	ui.Column(c).Fill().Background(p.surface).Children(func() {
+		ui.Row(c).Height(40).Shrink(0).Gap(8).AlignItems(ui.Center).Padding(0, 8, 0, 22).DragWindow().Children(func() {
+			ui.Icon(c, icLogo).FontSize(14).TextColor(p.primary)
+			ui.Text(c, "快速记录").FontSize(13).TextColor(p.ink2)
 			ui.Spacer(c)
-			ui.Text(c, "Ctrl ↵ 保存 · Esc 收起").FontSize(12).TextColor(p.ink3)
-			if a.iconButton(c, icClose, "收起 (Esc)").Clicked() {
+			cl := ui.Box(c).Size(28, 28).Center().Radius(7).Cursor(ui.CursorPointer).Role(ui.RoleButton).
+				Label("收起 (Esc)").Tooltip("收起 (Esc)")
+			if cl.Hovered() {
+				cl.Background(p.surface2)
+			}
+			cl.Children(func() { ui.Icon(c, icClose).FontSize(16).TextColor(p.ink3) })
+			if cl.Clicked() {
 				a.hideCapture()
 			}
 		})
-		ui.Column(c).Grow(1).Padding(0, 12, 12, 12).Children(func() {
-			focus := cs.focus
-			cs.focus = false
-			_, h := c.Size()
-			a.composerView(c, cs.comp, composerOptions{
-				minHeight: max(80, h-40-12-58), maxHeight: max(80, h-40-12-58), autoFocus: focus,
-				onSent: func() {
-					cs.saved = true
-					a.hideCapture()
-				},
-				onEscape: a.hideCapture,
-				noHint:   true,
-			})
+		focus := cs.focus
+		cs.focus = false
+		a.composerView(c, cs.comp, composerOptions{
+			bare: true, compact: true, autoFocus: focus,
+			hint: "Ctrl ↵ 保存 · Esc 收起", sendLabel: "保存",
+			onSent: func() {
+				cs.saved = true
+				a.hideCapture()
+			},
+			onEscape: a.hideCapture,
 		})
 	})
 }

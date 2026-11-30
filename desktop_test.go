@@ -153,6 +153,13 @@ func TestCaptureWindowView(t *testing.T) {
 	tt.Type("小窗里记下的")
 	tt.Frame()
 	snapshot(t, tt, "24-capture")
+	// 深色主题和空白状态
+	a.cfg.s.ThemeMode, a.cfg.s.ThemeColor = "dark", "orange"
+	a.paletteKey = ""
+	tt.Frame()
+	snapshot(t, tt, "24-capture-dark")
+	a.cfg.s.ThemeMode, a.cfg.s.ThemeColor = "light", "green"
+	a.paletteKey = ""
 	tt.Key(ui.Cmd, ui.KeyEnter)
 	tt.Frame()
 	if a.store.Notes()[0].PureContent != "小窗里记下的" || !a.capture.saved {
