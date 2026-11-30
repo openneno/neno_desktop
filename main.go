@@ -72,6 +72,10 @@ func main() {
 		win.Focus()
 	}
 	app.OnSecondInstance(func([]string, string) { show() })
+	a.showMain = show
+	a.quitting = func() bool { return quitting }
+	a.openAtLogin = app.OpenAtLogin()
+	a.setOpenAtLogin = app.SetOpenAtLogin
 
 	app.WhenReady(func() {
 		if runtime.GOOS == "darwin" {
@@ -90,24 +94,43 @@ func main() {
 			MinWidth:  minWindowWidth,
 			MinHeight: 520,
 			StateKey:  "main",
+			// 开机时启动的在托盘中运行, 不弹出窗口
+			Hidden: app.WasOpenedAtLogin(),
 			// 标题栏融入界面: 界面画出可拖动的区域和窗口按钮(macOS 保留红绿灯)
 			TitleBarStyle:     mygo.TitleBarHidden,
 			HideWindowButtons: drawsWindowButtons(),
 			Content:           ui.View(a.view),
 		})
 		a.attach(win)
+		// 数据变化时快速记录小窗也要刷新
+		a.post = func(fn func()) {
+			win.Update(fn)
+			if a.capture.win != nil {
+				a.capture.win.Invalidate()
+			}
+		}
 		// 关闭窗口时隐藏到托盘, 从托盘、全局快捷键或再次启动重新打开
 		win.OnClose(func(e *mygo.CloseEvent) {
-			if !quitting {
-				e.PreventDefault()
-				win.Hide()
-				a.engine.SetForeground(false)
-				engine.SyncNow() // 立即推送本地改动
+			if quitting {
+				return
 			}
+			if !a.closeToTray() {
+				// 设置为关闭时退出
+				quitting = true
+				engine.SyncNow()
+				app.Quit()
+				return
+			}
+			e.PreventDefault()
+			win.Hide()
+			a.engine.SetForeground(false)
+			engine.SyncNow() // 立即推送本地改动
+			a.trayNotice()
 		})
 
 		trayMenu := mygo.NewMenu([]*mygo.MenuItem{
-			{Label: "打开 NENO", Accelerator: quickNoteShortcut, Click: func(*mygo.MenuItem, *mygo.Window) { show() }},
+			{Label: "快速记录", Accelerator: quickNoteShortcut, Click: func(*mygo.MenuItem, *mygo.Window) { a.showCapture() }},
+			{Label: "打开 NENO", Click: func(*mygo.MenuItem, *mygo.Window) { show() }},
 			{Label: "立即同步", Click: func(*mygo.MenuItem, *mygo.Window) { engine.SyncNow() }},
 			mygo.Separator(),
 			{Label: "退出", Click: func(*mygo.MenuItem, *mygo.Window) {
@@ -135,15 +158,13 @@ func main() {
 			}
 		}
 
-		if err := mygo.GlobalShortcut.Register(quickNoteShortcut, func() {
-			show()
-			a.page = pageNotes
-			win.Invalidate()
-		}); err != nil {
+		// 全局快捷键打开快速记录小窗, 不打断手头的事
+		if err := mygo.GlobalShortcut.Register(quickNoteShortcut, a.showCapture); err != nil {
 			log.Printf("注册全局快捷键 %s 失败: %v", quickNoteShortcut, err)
 		}
 		engine.Start(ctx)
 		a.startUpdateChecks()
+		a.startReminder()
 	})
 	app.OnBeforeQuit(func(*mygo.QuitEvent) { quitting = true })
 	// 安装更新后重新启动

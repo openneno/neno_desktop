@@ -3,122 +3,12 @@ package main
 import (
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/markdown"
 
 	"github.com/openneno/neno_desktop/internal/neno"
 )
-
-const contentWidth = 720
-
-func (a *App) notesPage(c *ui.Context) {
-	p := a.pal
-	notes := a.visibleNotes()
-	filtered := !a.query().Empty()
-
-	ui.Column(c).Fill().Children(func() {
-		// 标题栏
-		ui.Row(c).Padding(0, a.padX, 10, a.padX).Children(func() {
-			ui.Row(c).Grow(1).MaxWidth(contentWidth).Margin(0, ui.Auto).Gap(12).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, a.notesTitle()).FontSize(20).Bold().MaxLines(1).Ellipsis("…").Shrink(1)
-				a.syncBadge(c)
-				ui.Spacer(c)
-				sf := ui.SearchField(c.Key("search"), &a.search).Placeholder("搜索笔记").Width(240).Label("搜索笔记")
-				if a.focusSearch {
-					sf.Focus()
-					a.focusSearch = false
-				}
-				if sf.Changed() {
-					a.list.ScrollTo(0, ui.Start)
-				}
-			})
-		})
-		if a.status.Pulling && a.status.Total > 0 {
-			ui.Progress(c, float64(a.status.Done)/float64(max(a.status.Total, 1))).Height(2).Label("正在同步")
-		}
-
-		n := len(notes) + 2 // 编辑器 + 笔记 + 底部
-		ui.List(c, &a.list, n, func(i int) {
-			ui.Row(c).Padding(0, a.padX).Children(func() {
-				ui.Column(c).Grow(1).MaxWidth(contentWidth).Margin(0, ui.Auto).Children(func() {
-					switch {
-					case i == 0:
-						a.listHeader(c, filtered, len(notes))
-					case i == n-1:
-						a.listFooter(c, filtered, len(notes))
-					default:
-						a.noteCard(c, notes[i-1], cardOptions{collapsible: true, keyword: a.search})
-					}
-				})
-			})
-		}).Grow(1).Gap(12).Padding(4, 0, 24, 0)
-	})
-	_ = p
-}
-
-func (a *App) notesTitle() string {
-	switch {
-	case a.filterTag != "":
-		return a.filterTag
-	case a.filterDate != "":
-		if t, err := time.ParseInLocation("2006-01-02", a.filterDate, time.Local); err == nil {
-			return t.Format("2006年1月2日")
-		}
-		return a.filterDate
-	case strings.TrimSpace(a.search) != "":
-		return "搜索结果"
-	}
-	return "全部笔记"
-}
-
-// listHeader 是列表的第一行: 编辑器和筛选提示。
-func (a *App) listHeader(c *ui.Context, filtered bool, count int) {
-	p := a.pal
-	ui.Column(c.Key("header")).Gap(12).Children(func() {
-		if !filtered || a.filterTag != "" {
-			a.composerView(c, a.composer, composerOptions{minHeight: 64, maxHeight: 360})
-		}
-		if filtered {
-			ui.Row(c).Gap(8).AlignItems(ui.Center).Padding(8, 12).Radius(10).Background(p.surface2).Children(func() {
-				desc := ""
-				switch {
-				case a.filterTag != "":
-					desc = a.filterTag + " 的笔记"
-				case a.filterDate != "":
-					desc = a.filterDate + " 的笔记"
-				default:
-					desc = "包含 “" + strings.TrimSpace(a.search) + "” 的笔记"
-				}
-				ui.Icon(c, icSearch).FontSize(15).TextColor(p.ink3)
-				ui.Text(c, fmt.Sprintf("%s · %d 条", desc, count)).FontSize(13).TextColor(p.ink2).Grow(1)
-				if ui.Button(c, "取消筛选").Clicked() {
-					a.clearFilter()
-				}
-			})
-		}
-	})
-}
-
-func (a *App) listFooter(c *ui.Context, filtered bool, count int) {
-	p := a.pal
-	ui.Column(c.Key("footer")).AlignItems(ui.Center).Padding(16, 0).Gap(10).Children(func() {
-		switch {
-		case count == 0 && filtered:
-			ui.Icon(c, icSearch).FontSize(28).TextColor(p.ink3)
-			ui.Text(c, "没有找到相关笔记").TextColor(p.ink3)
-			if ui.Button(c, "查看全部").Clicked() {
-				a.clearFilter()
-			}
-		case count == 0:
-			ui.Icon(c, icQuill).FontSize(28).TextColor(p.ink3)
-			ui.Text(c, "还没有笔记, 在上面写下第一条想法吧").TextColor(p.ink3)
-		default:
-			ui.Text(c, fmt.Sprintf("已经到底了 · 共 %d 条", count)).FontSize(12).TextColor(p.ink3)
-		}
-	})
-}
 
 // syncBadge 显示同步状态。
 func (a *App) syncBadge(c *ui.Context) {
@@ -141,6 +31,21 @@ func (a *App) syncBadge(c *ui.Context) {
 		if row.Clicked() {
 			a.page = pageSettings
 		}
+	case s.Error != "" && !s.Syncing && a.store.DirtyCount() > 0:
+		// 同步失败(多半是离线), 有修改还没推送出去: 提示一下, 数据都在本机
+		n := a.store.DirtyCount()
+		row := ui.Row(c).Gap(5).AlignItems(ui.Center).Padding(3, 8).Radius(99).Cursor(ui.CursorPointer).
+			Tooltip(s.Error + ", 修改已保存在本机, 联网后会自动同步。点击重试")
+		if row.Hovered() {
+			row.Background(p.surface2)
+		}
+		row.Children(func() {
+			ui.Box(c).Size(7, 7).Radius(4).Background(ui.Hex("#f59e0b"))
+			ui.Text(c, fmt.Sprintf("%d 处修改未同步", n)).FontSize(12).TextColor(p.ink3)
+		})
+		if row.Clicked() {
+			a.engine.SyncNow()
+		}
 	case s.Pulling && s.Total > 0:
 		ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(3, 8).Children(func() {
 			ui.Spinner(c).FontSize(12)
@@ -155,6 +60,8 @@ type cardOptions struct {
 	collapsible bool
 	keyword     string
 	inDetail    bool // 在批注面板中显示
+	selected    bool // 用键盘或点击选中
+	fullDate    bool // 时间显示日期(不在按天分组的列表中时)
 }
 
 const collapsedHeight = 240
@@ -170,20 +77,58 @@ func (a *App) noteCard(c *ui.Context, n *neno.Note, o cardOptions) {
 		})
 		return
 	}
-	card := a.card(c.Key(n.ID)).Padding(14, 18, 12, 18).Gap(8)
+	// 卡片: 平时只有很淡的边框, 指针移上去或选中时才显示操作按钮
+	card := ui.Column(c.Key(n.ID)).Background(p.surface).Radius(12).Border(1, p.line).Padding(12, 18, 12, 18).Gap(8)
+	menuOpen := a.cardMenuOpen[n.ID]
+	if menuOpen == nil {
+		menuOpen = new(bool)
+		a.cardMenuOpen[n.ID] = menuOpen
+	}
+	hot := card.Hovered() || o.selected || *menuOpen || card.FocusWithin()
+	switch {
+	case o.selected:
+		card.Border(1.5, p.primary)
+	case card.Hovered():
+		card.Border(1, p.lineStrong)
+	}
+	onAction := false
 	card.Children(func() {
-		// 时间和菜单
-		ui.Row(c).Gap(6).AlignItems(ui.Center).Children(func() {
-			ts := n.Created().Format("2006-01-02 15:04:05")
-			ui.Text(c, ts).FontSize(12).TextColor(p.ink3).Tooltip(n.CreatedAt)
+		// 时间和操作
+		ui.Row(c).Gap(6).AlignItems(ui.Center).Height(24).Children(func() {
+			created := n.Created()
+			ts := created.Format("15:04")
+			if o.inDetail || o.fullDate {
+				ts = created.Format("2006-01-02 15:04")
+			}
+			ui.Text(c, ts).FontSize(12).TextColor(p.ink3).FontFeatures("tnum").Tooltip(created.Format("2006年1月2日 15:04:05"))
 			if n.UpdateAt != "" {
 				ui.Text(c, "· 已编辑").FontSize(12).TextColor(p.ink3).Tooltip("编辑于 " + n.Time().Format("2006-01-02 15:04:05"))
 			}
 			ui.Spacer(c)
-			ui.Box(c).Size(26, 26).Center().Radius(6).Label("更多操作").Cursor(ui.CursorPointer).
-				PopoverMenuButton(func(m *ui.Menu) { a.noteMenu(m, n, o) }).Children(func() {
-				ui.Icon(c, icMore).FontSize(16).TextColor(p.ink3)
-			})
+			action := func(ic *ui.SVG, label string) ui.Element {
+				b := ui.Box(c.Key(label)).Size(26, 26).Center().Radius(6).Label(label).Tooltip(label).Cursor(ui.CursorPointer).Role(ui.RoleButton)
+				if b.Hovered() {
+					b.Background(p.surface3)
+					onAction = true
+				}
+				if !hot {
+					b.Opacity(0)
+				}
+				b.Children(func() { ui.Icon(c, ic).FontSize(15).TextColor(p.ink3) })
+				return b
+			}
+			if !o.inDetail {
+				if action(icEdit, "编辑 (E)").Clicked() {
+					a.startEdit(n)
+				}
+				if action(icAnnotate, "批注 (R)").Clicked() {
+					a.selected = n.ID
+					a.openDetail(n.ID)
+				}
+			}
+			// 菜单按钮一直构建, 菜单打开时指针离开卡片也不会关闭
+			action(icMore, "更多操作").PopoverMenuButton(func(m *ui.Menu) { a.noteMenu(m, n, o) },
+				ui.PopoverMenuButtonOptions{Open: menuOpen})
 		})
 		// 批注的对象
 		if n.ParentID != "" && !o.inDetail {
@@ -198,6 +143,9 @@ func (a *App) noteCard(c *ui.Context, n *neno.Note, o cardOptions) {
 				}
 				ui.Text(c, text).FontSize(13).TextColor(p.ink2).MaxLines(1).Ellipsis("…").Grow(1)
 			})
+			if row.Hovered() {
+				onAction = true
+			}
 			if row.Clicked() && parent != nil {
 				a.openDetail(parent.ID)
 			}
@@ -242,14 +190,22 @@ func (a *App) noteCard(c *ui.Context, n *neno.Note, o cardOptions) {
 				ui.Icon(c, icAnnotate).FontSize(14).TextColor(p.primaryText)
 				ui.Text(c, fmt.Sprintf("%d 条批注", cc)).FontSize(13).TextColor(p.primaryText)
 			})
+			if l.Hovered() {
+				onAction = true
+			}
 			if l.Clicked() {
+				a.selected = n.ID
 				a.openDetail(n.ID)
 			}
 		}
 	})
 	card.ContextMenu(func(m *ui.Menu) { a.noteMenu(m, n, o) })
-	if card.DoubleClicked() && !o.inDetail {
-		a.startEdit(n)
+	if !o.inDetail && !onAction {
+		if card.DoubleClicked() {
+			a.startEdit(n)
+		} else if card.Clicked() {
+			a.selectNote(n.ID)
+		}
 	}
 }
 
@@ -354,55 +310,92 @@ func (a *App) deleteDialog(c *ui.Context) {
 
 // ---------- 批注面板 ----------
 
+// detailDialog 在窗口不够宽时用对话框显示笔记详情和批注。
 func (a *App) detailDialog(c *ui.Context) {
 	n := a.store.Note(a.detailID)
 	if n == nil {
 		a.detailOpen = false
 		return
 	}
+	if a.detailInline() {
+		return // 显示在右侧面板
+	}
 	ui.Modal(c, &a.detailOpen, func() {
-		p := a.pal
 		_, h := c.Size()
 		ui.Column(c).Width(620).MaxHeight(h * 0.88).Children(func() {
-			ui.Row(c).Padding(14, 16, 10, 20).AlignItems(ui.Center).Children(func() {
-				ui.Text(c, "笔记详情").FontSize(16).Bold().Grow(1)
-				if a.iconButton(c, icClose, "关闭").Clicked() {
-					a.detailOpen = false
+			a.detailBody(c, n, true)
+		})
+	})
+}
+
+// detailPanel 在窗口够宽时把笔记详情和批注显示在右侧, 不遮住列表。
+func (a *App) detailPanel(c *ui.Context) {
+	n := a.store.Note(a.detailID)
+	if n == nil {
+		a.detailOpen = false
+		return
+	}
+	p := a.pal
+	ui.Column(c.Key("detail")).Width(detailWidth).Shrink(0).Background(p.surface).
+		BorderWidth(0, 0, 0, 1).BorderColor(p.line).Children(func() {
+		a.detailBody(c, n, false)
+	})
+}
+
+// detailBody 是笔记详情: 原笔记、这条笔记、它的批注和写批注的编辑器。
+func (a *App) detailBody(c *ui.Context, n *neno.Note, dialog bool) {
+	p := a.pal
+	ui.Row(c).Padding(14, 12, 10, 20).AlignItems(ui.Center).Shrink(0).Children(func() {
+		ui.Text(c, "笔记详情").FontSize(15).Bold().Grow(1)
+		label := "关闭"
+		if !dialog {
+			label = "关闭 (Esc)"
+		}
+		if a.iconButton(c, icClose, label).Clicked() {
+			a.detailOpen = false
+		}
+	})
+	ui.Scroll(c).Grow(1).Shrink(1).Children(func() {
+		ui.Column(c).Padding(0, 16, 20, 16).Gap(10).Children(func() {
+			if parent := a.store.Note(n.ParentID); parent != nil {
+				row := ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(6, 10).Radius(8).Background(p.surface2).Cursor(ui.CursorPointer).
+					Tooltip("查看原笔记")
+				row.Children(func() {
+					ui.Icon(c, icParent).FontSize(14).TextColor(p.ink3)
+					ui.Text(c, plainPreview(parent, 60)).FontSize(13).TextColor(p.ink2).MaxLines(1).Ellipsis("…").Grow(1)
+				})
+				if row.Clicked() {
+					a.openDetail(parent.ID)
 				}
-			})
-			ui.Scroll(c).Grow(1).Shrink(1).Children(func() {
-				ui.Column(c).Padding(0, 20, 20, 20).Gap(12).Children(func() {
-					if parent := a.store.Note(n.ParentID); parent != nil {
-						row := ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(6, 10).Radius(8).Background(p.surface2).Cursor(ui.CursorPointer)
-						row.Children(func() {
-							ui.Icon(c, icParent).FontSize(14).TextColor(p.ink3)
-							ui.Text(c, plainPreview(parent, 60)).FontSize(13).TextColor(p.ink2).MaxLines(1).Ellipsis("…").Grow(1)
-						})
-						if row.Clicked() {
-							a.openDetail(parent.ID)
+			}
+			a.noteCard(c, n, cardOptions{inDetail: true})
+			children := a.store.Children(n.ID)
+			if len(children) > 0 {
+				ui.Text(c, fmt.Sprintf("批注 · %d", len(children))).FontSize(13).TextColor(p.ink3).MarginY(4)
+			}
+			for _, child := range children {
+				ui.Column(c.Key(child.ID)).Children(func() {
+					a.noteCard(c, child, cardOptions{inDetail: true})
+					if cc := a.store.ChildCount(child.ID); cc > 0 {
+						l := ui.Text(c, fmt.Sprintf("查看 %d 条批注", cc)).FontSize(13).TextColor(p.primaryText).Cursor(ui.CursorPointer).Padding(4, 18)
+						if l.Clicked() {
+							a.openDetail(child.ID)
 						}
 					}
-					a.noteCard(c, n, cardOptions{inDetail: true})
-					children := a.store.Children(n.ID)
-					if len(children) > 0 {
-						ui.Text(c, fmt.Sprintf("批注 · %d", len(children))).FontSize(13).TextColor(p.ink3).MarginY(4)
-					}
-					for _, child := range children {
-						ui.Column(c.Key(child.ID)).Children(func() {
-							a.noteCard(c, child, cardOptions{inDetail: true})
-							if cc := a.store.ChildCount(child.ID); cc > 0 {
-								l := ui.Text(c, fmt.Sprintf("查看 %d 条批注", cc)).FontSize(13).TextColor(p.primaryText).Cursor(ui.CursorPointer).Padding(4, 18)
-								if l.Clicked() {
-									a.openDetail(child.ID)
-								}
-							}
-						})
-					}
-					if a.detailComp != nil {
-						a.composerView(c, a.detailComp, composerOptions{minHeight: 60, maxHeight: 240, autoFocus: true})
-					}
 				})
-			})
+			}
+			if a.detailComp != nil {
+				a.composerView(c, a.detailComp, composerOptions{minHeight: 60, maxHeight: 240, autoFocus: dialog || a.detailFocus, compact: !dialog,
+					onEscape: func() {
+						// 批注没写内容时 Esc 关闭详情, 否则只离开编辑器
+						if a.detailComp.empty() {
+							a.detailOpen = false
+						}
+						a.blurAll = true
+					},
+				})
+				a.detailFocus = false
+			}
 		})
 	})
 }

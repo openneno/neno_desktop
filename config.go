@@ -25,8 +25,17 @@ type settings struct {
 
 	Notion notionSettings `json:"notion"`
 
-	SidebarHidden bool   `json:"sidebarHidden"`
-	ShareTemplate string `json:"shareTemplate"`
+	SidebarHidden bool `json:"sidebarHidden"`
+	HeatmapHidden bool `json:"heatmapHidden"`
+
+	// CloseAction: 关闭窗口时 "" 留在托盘, "quit" 退出
+	CloseAction     string `json:"closeAction"`
+	TrayNoticeShown bool   `json:"trayNoticeShown"`
+	// 每日回顾提醒
+	ReminderEnabled bool   `json:"reminderEnabled"`
+	ReminderTime    string `json:"reminderTime"`
+	LastReminder    string `json:"lastReminder"`
+	ShareTemplate   string `json:"shareTemplate"`
 	// AsrKeyInFile: 凭据管理器不可用时 DeepSeek API Key 保存在这里。
 	AsrKeyInFile string `json:"asrKey,omitempty"`
 }

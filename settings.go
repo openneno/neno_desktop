@@ -24,6 +24,7 @@ var notionSyncAll string
 var notionSyncOne string
 
 type settingsState struct {
+	desktopMsg  string
 	asrInput    string
 	asrInit     bool
 	asrShow     bool
@@ -49,6 +50,9 @@ func (a *App) settingsPage(c *ui.Context) {
 		})
 		a.settingSection(c, "语音输入", "点击编辑器中的 麦克风 录音(每段最长 2 分钟), 由 DeepSeek 识别为文字, 自动识别语言。原始录音和识别出的原文会随笔记一起保存和同步。API Key 只保存在这台设备上。", func() {
 			a.voiceSection(c)
+		})
+		a.settingSection(c, "桌面", "关闭窗口后可以留在托盘中运行, 随时用 Ctrl+Shift+N 快速记录。", func() {
+			a.desktopSection(c)
 		})
 		a.settingSection(c, "数据", "把所有笔记和图片导出为一个备份文件, 或者从备份文件恢复。备份与网页版通用。", func() {
 			a.dataSection(c)

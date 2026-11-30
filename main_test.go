@@ -93,6 +93,8 @@ func TestNotesPage(t *testing.T) {
 
 	// 写一条新笔记, Ctrl+Enter 发送
 	before := a.store.Count()
+	tt.Click("写点什么")
+	tt.Frame()
 	tt.Click("笔记内容")
 	tt.Type("桌面端的第一条笔记 #测试")
 	tt.Frame()
@@ -366,6 +368,11 @@ func TestImageViewer(t *testing.T) {
 	tt.Advance(200 * time.Millisecond) // 后台读取缩略图
 	tt.Frame()
 	tt.Click("查看图片")
+	// 等后台加载完大图
+	for i := 0; i < 100 && (a.views[imgs[0].Key] == nil || a.views[imgs[0].Key].bmp == nil); i++ {
+		time.Sleep(20 * time.Millisecond)
+		tt.Frame()
+	}
 	tt.Advance(300 * time.Millisecond)
 	if !a.viewer.open || a.viewer.index != 0 || len(a.viewer.items) != 3 {
 		t.Fatalf("viewer %+v", a.viewer)
@@ -444,6 +451,8 @@ func TestMinimumWidth(t *testing.T) {
 		t.Fatal("sidebar should collapse at the minimum width")
 	}
 	// 编辑器工具栏的发送按钮完整显示在窗口内
+	a.composerOpen = true
+	tt.Frame()
 	send, ok := tt.Find("发送")
 	if !ok {
 		t.Fatal("send button missing")

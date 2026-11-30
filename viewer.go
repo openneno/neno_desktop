@@ -125,8 +125,20 @@ func (a *App) pictureDialog(c *ui.Context) {
 				if multi {
 					reserve = 130
 				}
-				img := ui.Image(c.Key(v.index), bmp).Fit(ui.Contain).Radius(8).
-					MaxWidth(w-144).MaxHeight(h-reserve).
+				// 按图片比例算出显示的大小: 大图还在加载时, 缩略图先放大到同样的位置
+				bw, bh := bmp.Size()
+				boxW, boxH := w-144, h-reserve-48
+				dw, dh := float32(bw), float32(bh)
+				if it.img.Key != "" {
+					if full := a.views[it.img.Key]; (full == nil || full.bmp == nil) && max(bw, bh) >= thumbEdge {
+						// 缩略图: 用原图的比例, 尺寸按可用空间
+						dw, dh = dw*8, dh*8
+					}
+				}
+				if scale := min(boxW/dw, boxH/dh, 1); scale < 1 {
+					dw, dh = dw*scale, dh*scale
+				}
+				img := ui.Image(c.Key(v.index), bmp).Fit(ui.Contain).Radius(8).Size(dw, dh).
 					Shadow(0, 16, 40, -8, ui.RGBA(0, 0, 0, 0.6)).
 					Label(fmt.Sprintf("第 %d 张, 共 %d 张", v.index+1, len(v.items)))
 				// 切换时淡入

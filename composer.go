@@ -297,7 +297,8 @@ func (cp *composer) acceptTag(tag string) {
 }
 
 // onKey 处理编辑器中的按键: 补全标签, Ctrl+Enter 发送, 粘贴图片。
-func (cp *composer) onKey(svc ui.Services, onSent func()) func(ui.Key, ui.Modifiers) bool {
+func (cp *composer) onKey(svc ui.Services, o composerOptions) func(ui.Key, ui.Modifiers) bool {
+	onSent := o.onSent
 	return func(key ui.Key, mods ui.Modifiers) bool {
 		if cp.completing() {
 			switch key {
@@ -316,6 +317,10 @@ func (cp *composer) onKey(svc ui.Services, onSent func()) func(ui.Key, ui.Modifi
 				cp.tagStart = -1
 				return true
 			}
+		}
+		if key == ui.KeyEscape && mods == 0 && o.onEscape != nil {
+			o.onEscape()
+			return true
 		}
 		if key == ui.KeyEnter && mods&ui.Cmd != 0 {
 			if cp.send() && onSent != nil {
@@ -338,6 +343,14 @@ type composerOptions struct {
 	autoFocus bool
 	onSent    func()
 	onCancel  func()
+	// onEscape: 在编辑器中按 Esc(没有在补全标签时)
+	onEscape func()
+	// onBlurEmpty: 焦点离开编辑器且没有内容时
+	onBlurEmpty func()
+	// compact: 窄的地方只显示常用的工具
+	compact bool
+	// noHint: 不显示"Ctrl ↵ 发送"(窗口中已经有提示)
+	noHint bool
 }
 
 func (a *App) composerView(c *ui.Context, cp *composer, o composerOptions) {
@@ -346,6 +359,9 @@ func (a *App) composerView(c *ui.Context, cp *composer, o composerOptions) {
 	box := ui.Column(c).Background(p.surface).Radius(12).Border(1, p.line).Shadow(0, 1, 2, 0, p.shadow)
 	if box.FocusWithin() {
 		box.Border(1.5, p.primary)
+	}
+	if box.FocusLeft() && cp.empty() && o.onBlurEmpty != nil {
+		o.onBlurEmpty()
 	}
 	if box.FileDragOver() {
 		box.Border(1.5, p.primary).Background(p.primarySoft)
@@ -365,7 +381,7 @@ func (a *App) composerView(c *ui.Context, cp *composer, o composerOptions) {
 				Label:         "笔记内容",
 				Placeholder:   cp.placeholder(),
 				Font:          ui.Font{Size: 15, LineHeight: 1.6},
-				OnKey:         cp.onKey(svc, o.onSent),
+				OnKey:         cp.onKey(svc, o),
 				OnLinkCommand: func() { cp.linkURL, cp.linkOpen = cp.doc.Formatting().Link, true },
 				OnLink:        a.openLink,
 				Spans:         tagSpans(p),
@@ -540,10 +556,13 @@ func (a *App) composerToolbar(c *ui.Context, cp *composer, o composerOptions) {
 		if tool(icHashtag, "插入标签", false).Clicked() {
 			cp.insertText("#")
 		}
-		if cp.mdMode {
-			cp.mdTools(c, tool)
-		} else {
-			cp.richTools(c, tool, f)
+		// 窄的地方(右侧面板)只留常用的: 格式仍然可以用快捷键和 Markdown 语法
+		if !o.compact {
+			if cp.mdMode {
+				cp.mdTools(c, tool)
+			} else {
+				cp.richTools(c, tool, f)
+			}
 		}
 		if tool(icImage, "添加图片 (也可以粘贴或拖入)", false).Clicked() {
 			cp.pickImages()
@@ -551,13 +570,15 @@ func (a *App) composerToolbar(c *ui.Context, cp *composer, o composerOptions) {
 		if tool(icMic, "语音输入", false).Clicked() {
 			cp.toggleRecording()
 		}
-		ui.Box(c).Size(1, 16).Background(p.lineStrong).Margin(0, 3)
-		mdLabel := "切换到 Markdown 模式"
-		if cp.mdMode {
-			mdLabel = "切换到富文本模式"
-		}
-		if tool(icMarkdown, mdLabel, cp.mdMode).Clicked() {
-			cp.toggleMarkdown()
+		if !o.compact {
+			ui.Box(c).Size(1, 16).Background(p.lineStrong).Margin(0, 3)
+			mdLabel := "切换到 Markdown 模式"
+			if cp.mdMode {
+				mdLabel = "切换到富文本模式"
+			}
+			if tool(icMarkdown, mdLabel, cp.mdMode).Clicked() {
+				cp.toggleMarkdown()
+			}
 		}
 		ui.Spacer(c)
 		if o.onCancel != nil {
@@ -565,7 +586,9 @@ func (a *App) composerToolbar(c *ui.Context, cp *composer, o composerOptions) {
 				o.onCancel()
 			}
 		} else {
-			ui.Text(c, "Ctrl ↵ 发送").FontSize(12).TextColor(p.ink3).MarginEnd(8)
+			if !o.compact && !o.noHint {
+				ui.Text(c, "Ctrl ↵ 发送").FontSize(12).TextColor(p.ink3).MarginEnd(8).NoWrap()
+			}
 		}
 		label := "发送"
 		if cp.noteID != "" {

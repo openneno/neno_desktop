@@ -53,19 +53,36 @@ func (a *App) sidebar(c *ui.Context) {
 			})
 
 			// 统计和热力图
-			a.card(c).Padding(14, 16).Gap(12).Children(func() {
-				ui.Row(c).Children(func() {
+			// 统计: 一行数字, 热力图可以收起, 把地方留给标签
+			showMap := !a.cfg.s.HeatmapHidden
+			a.card(c).Padding(12, 14).Gap(10).Children(func() {
+				ui.Row(c).AlignItems(ui.Center).Children(func() {
 					stat := func(n int, label string) {
-						ui.Column(c).Grow(1).Basis(0).Gap(2).Children(func() {
-							ui.Text(c, fmt.Sprint(n)).FontSize(20).Bold()
+						ui.Row(c).Grow(1).Basis(0).Gap(4).AlignItems(ui.Baseline).Children(func() {
+							ui.Text(c, fmt.Sprint(n)).FontSize(17).Bold().FontFeatures("tnum")
 							ui.Text(c, label).FontSize(12).TextColor(p.ink3)
 						})
 					}
 					stat(len(a.notes), "笔记")
 					stat(len(a.allTags), "标签")
 					stat(a.dayCount(), "天")
+					ic, label := icArrowDown, "收起热力图"
+					if !showMap {
+						ic, label = icArrowRight, "显示热力图"
+					}
+					t := ui.Box(c).Size(22, 22).Center().Radius(6).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(label).Tooltip(label)
+					if t.Hovered() {
+						t.Background(p.surface3)
+					}
+					t.Children(func() { ui.Icon(c, ic).FontSize(14).TextColor(p.ink3) })
+					if t.Clicked() {
+						a.cfg.s.HeatmapHidden = showMap
+						a.cfg.save()
+					}
 				})
-				a.heatmap(c)
+				if showMap {
+					a.heatmap(c)
+				}
 			})
 
 			// 页面
@@ -95,10 +112,28 @@ func (a *App) sidebar(c *ui.Context) {
 				})
 			}
 
-			// 全部标签
+			// 全部标签: 标签多时可以过滤
 			if len(a.allTags) > 0 {
 				ui.Column(c).Gap(2).Children(func() {
-					a.sectionTitle(c, "标签")
+					ui.Row(c).AlignItems(ui.Center).Children(func() {
+						a.sectionTitle(c, "标签").Grow(1)
+					})
+					if len(a.allTags) > 8 {
+						ui.SearchField(c.Key("tagfilter"), &a.tagFilter).Placeholder("过滤标签").Label("过滤标签").Margin(0, 4, 6, 4)
+					}
+					if q := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(a.tagFilter, "#"))); q != "" {
+						found := false
+						for _, tag := range a.allTags {
+							if strings.Contains(strings.ToLower(tag), q) {
+								found = true
+								a.tagRow(c.Key("f:"+tag), tag, tag, 0, false, false)
+							}
+						}
+						if !found {
+							ui.Text(c, "没有匹配的标签").FontSize(12).TextColor(p.ink3).Padding(6, 10)
+						}
+						return
+					}
 					for _, node := range buildTagTree(a.allTags) {
 						a.tagNode(c, node, 0)
 					}
@@ -109,8 +144,8 @@ func (a *App) sidebar(c *ui.Context) {
 	ui.Box(c).Width(1).FillHeight().Background(p.line)
 }
 
-func (a *App) sectionTitle(c *ui.Context, s string) {
-	ui.Text(c, s).FontSize(12).TextColor(a.pal.ink3).Padding(6, 10, 4, 10)
+func (a *App) sectionTitle(c *ui.Context, s string) ui.Element {
+	return ui.Text(c, s).FontSize(12).TextColor(a.pal.ink3).Padding(6, 10, 4, 10)
 }
 
 func (a *App) navItem(c *ui.Context, ic *ui.SVG, label string, selected bool) ui.Element {

@@ -57,6 +57,16 @@ type App struct {
 	list       ui.ListState
 	results    []*neno.Note // 当前列表显示的笔记
 	resultsKey string
+	rows       []listRow // 按天分组后的列表行
+	rowsKey    string
+	selected   string // 用键盘或点击选中的笔记
+	contentW   float32
+	// 编辑器平时收起, 点击或按 N 展开
+	composerOpen  bool
+	focusComposer bool
+	blurAll       bool
+	detailFocus   bool
+	cardMenuOpen  map[string]*bool
 
 	// 批注面板
 	detailOpen bool
@@ -72,6 +82,7 @@ type App struct {
 
 	// 侧边栏的标签
 	tagsOpen    map[string]bool
+	tagFilter   string
 	tagMenuOpen map[string]*bool
 	renaming    string
 	renameText  string
@@ -80,8 +91,18 @@ type App struct {
 	iconText    string
 	iconOpen    bool
 
-	share  shareState
-	update updateState
+	share   shareState
+	palette paletteState
+	capture captureState
+	// 拖动文字到窗口上
+	dropHint bool
+	// 由 main 设置的桌面操作, 测试中为空操作
+	showMain       func()
+	notify         func(id, title, body string, onClick func())
+	quitting       func() bool
+	openAtLogin    bool
+	setOpenAtLogin func(bool) error
+	update         updateState
 	// appVersion 是 mygo.json 中的版本, 开发时为空
 	appVersion         string
 	pendingUpdateToast string
@@ -123,31 +144,33 @@ type mdEntry struct {
 func newApp(ctx context.Context, store *neno.Store, engine *neno.Engine, cfg *configStore) *App {
 	a := &App{
 		ctx: ctx, store: store, engine: engine, cfg: cfg,
-		editing:     map[string]*composer{},
-		expanded:    map[string]bool{},
-		tagsOpen:    map[string]bool{},
-		tagMenuOpen: map[string]*bool{},
-		clipUIs:     map[string]*clipUI{},
-		mdCache:     map[string]mdEntry{},
-		bitmaps:     map[string]*bitmapEntry{},
-		views:       map[string]*bitmapEntry{},
-		version:     1,
+		editing:      map[string]*composer{},
+		expanded:     map[string]bool{},
+		tagsOpen:     map[string]bool{},
+		tagMenuOpen:  map[string]*bool{},
+		cardMenuOpen: map[string]*bool{},
+		clipUIs:      map[string]*clipUI{},
+		mdCache:      map[string]mdEntry{},
+		bitmaps:      map[string]*bitmapEntry{},
+		views:        map[string]*bitmapEntry{},
+		version:      1,
 	}
 	a.isDark = mygo.Theme.IsDark
 	a.sidebarHidden = cfg.s.SidebarHidden
 	a.quitForUpdate = func() {}
+	a.showMain = func() {}
+	a.notify = systemNotify
+	a.quitting = func() bool { return false }
+	a.setOpenAtLogin = func(bool) error { return nil }
 	a.composer = newComposer(a, "", "")
 	a.md.OnLink = a.openLink
 	a.catBitmap, _ = ui.DecodeBitmap(catPNG)
-	// 列表的第一行是编辑器, 最后一行是底部提示, 中间是笔记
+	// 列表的行: 编辑器、每天的标题和笔记、底部提示
 	a.list.Key = func(i int) any {
-		switch {
-		case i == 0:
-			return "header"
-		case i-1 < len(a.results):
-			return a.results[i-1].ID
+		if i < len(a.rows) {
+			return a.rows[i].key()
 		}
-		return "footer"
+		return i
 	}
 	return a
 }
@@ -196,6 +219,7 @@ func (a *App) refresh() {
 		}
 	}
 	a.resultsKey = ""
+	a.rows = nil
 }
 
 // query 返回笔记页当前的筛选条件。
@@ -284,9 +308,12 @@ func (a *App) clearFilter() {
 }
 
 func (a *App) openDetail(id string) {
+	if a.detailID != id || a.detailComp == nil || a.detailComp.empty() {
+		a.detailComp = newComposer(a, "", id)
+	}
 	a.detailID = id
 	a.detailOpen = true
-	a.detailComp = newComposer(a, "", id)
+	a.detailFocus = true
 }
 
 func (a *App) startEdit(n *neno.Note) {
@@ -315,7 +342,8 @@ func (a *App) setAsrKey(k string) {
 
 // ---------- 视图 ----------
 
-func (a *App) view(c *ui.Context) {
+// prepareFrame 是每个窗口每一帧开始时的公共部分: 数据、主题、提示。
+func (a *App) prepareFrame(c *ui.Context) {
 	a.refresh()
 	dark := a.cfg.s.ThemeMode == "dark" || (a.cfg.s.ThemeMode == "system" && a.isDark())
 	key := a.cfg.s.ThemeColor + "|" + map[bool]string{true: "d", false: "l"}[dark]
@@ -328,10 +356,14 @@ func (a *App) view(c *ui.Context) {
 	c.SetTheme(a.pal.uiTheme())
 	a.svc = c.Services()
 	a.engine.MarkActivity()
-	a.shortcuts(c)
 	if v := a.pendingUpdateToast; v != "" {
 		a.pendingUpdateToast = ""
 		c.ToastAction("发现新版本 "+v, "安装并重启", a.installUpdate)
+	}
+	if a.blurAll {
+		// 让输入框失去焦点, 回到列表的键盘操作
+		a.blurAll = false
+		c.Root().Focusable().Focus()
 	}
 	if a.pendingToast != "" {
 		c.Toast(a.pendingToast)
@@ -344,18 +376,29 @@ func (a *App) view(c *ui.Context) {
 			a.bitmapRetry = time.Time{}
 		}
 	}
+}
 
+func (a *App) view(c *ui.Context) {
+	a.prepareFrame(c)
+	a.shortcuts(c)
 	p := a.pal
 	w, _ := c.Size()
 	a.narrow = w < sidebarWidth+minContentWidth
 	if !a.narrow {
 		a.drawerOpen = false
 	}
+	a.contentW = w - a.sidebarSpace()
 	a.padX = 28
 	if w-a.sidebarSpace() < minContentWidth+40 {
 		a.padX = 16
 	}
-	ui.Row(c).Fill().AlignItems(ui.Stretch).Background(p.canvas).Children(func() {
+	root := ui.Row(c).Fill().AlignItems(ui.Stretch).Background(p.canvas)
+	if !a.composerOpen {
+		a.acceptDrop(c, root)
+	} else {
+		a.dropHint = false
+	}
+	root.Children(func() {
 		if a.sidebarInline() {
 			a.sidebar(c)
 		}
@@ -373,7 +416,9 @@ func (a *App) view(c *ui.Context) {
 			}
 		})
 	})
+	a.dropOverlay(c)
 	a.sidebarDrawer(c)
+	a.paletteDialog(c)
 	a.detailDialog(c)
 	a.pictureDialog(c)
 	a.shareDialog(c)
@@ -388,6 +433,16 @@ func (a *App) shortcuts(c *ui.Context) {
 	}
 	if c.Shortcut(ui.Cmd, ui.KeyBackslash) {
 		a.toggleSidebar()
+	}
+	if c.Shortcut(ui.Cmd, ui.KeyK) {
+		if a.palette.open {
+			a.palette.open = false
+		} else {
+			a.openPalette()
+		}
+	}
+	if c.Shortcut(ui.Cmd|ui.Shift, ui.KeyV) && !c.FocusTakesText() {
+		a.newFromClipboard()
 	}
 	if c.Shortcut(ui.Cmd, ui.KeyComma) {
 		a.page = pageSettings

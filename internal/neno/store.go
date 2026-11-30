@@ -617,6 +617,13 @@ func (s *Store) DirtyList() []DirtyEntry {
 	return list
 }
 
+// DirtyCount 返回待推送的改动数量。
+func (s *Store) DirtyCount() int {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return len(s.dirty)
+}
+
 // HasDirty 返回是否有待推送的改动。
 func (s *Store) HasDirty() bool {
 	s.mu.RLock()
