@@ -14,7 +14,7 @@
 | 平台 | 文件 |
 |---|---|
 | Windows | `neno-setup-<版本>-amd64.exe`（ARM 设备用 `arm64`） |
-| macOS | `neno-<版本>-universal.dmg`（同时支持 Apple 芯片和 Intel） |
+| macOS | `neno-<版本>.dmg`（同时支持 Apple 芯片和 Intel） |
 | Linux | `.deb`、`.rpm`，或解压 `.tar.gz` 后运行 `install.sh` |
 
 安装后，新版本发布时程序会自动提示更新，也可以在 **设置 → 关于** 中手动检查。
