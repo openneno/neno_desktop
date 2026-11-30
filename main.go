@@ -21,7 +21,7 @@ import (
 	"github.com/openneno/neno_desktop/internal/neno"
 )
 
-//go:embed resources/icon.png
+//go:embed resources/tray.png
 var trayIcon []byte
 
 // quickNoteShortcut 在任何地方按下都会唤出 NENO 窗口, 方便随手记录。

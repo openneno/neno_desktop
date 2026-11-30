@@ -9,7 +9,8 @@
   "resourcesExclude": [
     "icons",
     "notion",
-    "cat.png"
+    "cat.png",
+    "tray.png"
   ],
   "linux": {
     "comment": "卡片笔记, 数据保存在你自己的 GitHub 仓库",
