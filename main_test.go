@@ -190,6 +190,11 @@ func TestEditAndDelete(t *testing.T) {
 	snapshot(t, tt, "10-delete")
 	tt.Click("删除")
 	tt.Frame()
+	// 卡片先淡出、收起, 动画结束后才删除
+	if a.store.Note(n.ID) == nil {
+		t.Fatal("deleted before the card faded out")
+	}
+	tt.Advance(time.Second)
 	if a.store.Note(n.ID) != nil {
 		t.Fatal("not deleted")
 	}
@@ -313,6 +318,7 @@ func TestVoiceClips(t *testing.T) {
 	}
 	n, _ := a.store.Save("", neno.Draft{Content: "<p>语音笔记</p>", PureContent: "语音笔记", Audios: []neno.Audio{au}})
 	tt.Frame()
+	tt.Advance(time.Second) // 新笔记撑开位置并淡入
 	if !tt.HasText("0:03") {
 		t.Error("clip duration missing")
 	}
@@ -464,6 +470,7 @@ func TestMinimumWidth(t *testing.T) {
 	// 侧栏作为抽屉打开, 选择页面后关闭
 	tt.Click(`显示侧栏 (Ctrl+\)`)
 	tt.Frame()
+	tt.Advance(time.Second) // 抽屉滑出
 	if !a.drawerOpen || !tt.HasText("每日回顾") {
 		t.Fatal("drawer did not open")
 	}

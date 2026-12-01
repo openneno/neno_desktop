@@ -13,7 +13,8 @@ const sidebarWidth = 268
 
 func (a *App) sidebar(c *ui.Context) {
 	p := a.pal
-	ui.Scroll(c.Key("sidebar")).Width(sidebarWidth).Shrink(0).FillHeight().Children(func() {
+	// 侧边栏收起、展开时宽度平滑变化
+	ui.Scroll(c.Key("sidebar")).Width(sidebarWidth).Shrink(0).FillHeight().Transition(sidebarSlide).Children(func() {
 		top := max(c.TitleBar().Bottom+4, 10)
 		ui.Column(c).Padding(top, 16, 24, 20).Gap(14).Children(func() {
 			// 标题栏: NENO + GitHub / 深浅色 / 设置 / 隐藏侧栏, 空白处可以拖动窗口
@@ -70,7 +71,7 @@ func (a *App) sidebar(c *ui.Context) {
 					if !showMap {
 						ic, label = icArrowRight, "显示热力图"
 					}
-					t := ui.Box(c).Size(22, 22).Center().Radius(6).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(label).Tooltip(label)
+					t := ui.Box(c).Size(22, 22).Center().Radius(6).Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(label).Tooltip(label).Transition(hoverFade)
 					if t.Hovered() {
 						t.Background(p.surface3)
 					}
@@ -151,7 +152,7 @@ func (a *App) sectionTitle(c *ui.Context, s string) ui.Element {
 func (a *App) navItem(c *ui.Context, ic *ui.SVG, label string, selected bool) ui.Element {
 	p := a.pal
 	row := ui.Row(c.Key(label)).Gap(10).AlignItems(ui.Center).Padding(8, 10).Radius(8).
-		Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(label)
+		Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(label).Transition(hoverFade)
 	color := p.ink2
 	switch {
 	case selected:
@@ -223,7 +224,7 @@ func (a *App) tagRow(c *ui.Context, tag, show string, depth int, hasChildren, pi
 	p := a.pal
 	selected := a.page == pageNotes && a.filterTag == tag
 	row := ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(6, 8, 6, float32(10+depth*14)).Radius(8).
-		Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(tag)
+		Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(tag).Transition(hoverFade)
 	color := p.ink2
 	switch {
 	case selected:
@@ -287,10 +288,14 @@ func (a *App) tagRow(c *ui.Context, tag, show string, depth int, hasChildren, pi
 			a.tagMenuOpen[tag] = open
 		}
 		more = ui.Box(c).Size(20, 20).Center().Radius(5).Label("更多操作").Cursor(ui.CursorPointer).
-			PopoverMenuButton(menu, ui.PopoverMenuButtonOptions{Open: open})
-		if !(row.Hovered() || row.FocusWithin() || *open) {
-			more.Opacity(0)
-		} else if more.Hovered() || *open {
+			PopoverMenuButton(menu, ui.PopoverMenuButtonOptions{Open: open}).Transition(hoverFade)
+		// 指针移上这一行时淡入
+		show := float32(0)
+		if row.Hovered() || row.FocusWithin() || *open {
+			show = 1
+		}
+		fadeTo(more, "show", show)
+		if more.Hovered() || *open {
 			more.Background(p.surface2)
 		}
 		more.Children(func() {
@@ -308,7 +313,7 @@ func (a *App) tagRow(c *ui.Context, tag, show string, depth int, hasChildren, pi
 
 // tagDialogs 是重命名标签和设置图标的对话框。
 func (a *App) tagDialogs(c *ui.Context) {
-	ui.Modal(c, &a.renameOpen, func() {
+	a.modal(c, &a.renameOpen, func() {
 		ui.Column(c).Width(340).Padding(20).Gap(14).Children(func() {
 			ui.Text(c, "重命名标签").FontSize(16).Bold()
 			a.muted(c, "所有笔记中的 "+a.renaming+" 都会改为新的名字。")
@@ -342,13 +347,14 @@ func (a *App) tagDialogs(c *ui.Context) {
 			})
 		})
 	})
-	ui.Modal(c, &a.iconOpen, func() {
+	a.modal(c, &a.iconOpen, func() {
 		ui.Column(c).Width(360).Padding(20).Gap(14).Children(func() {
 			ui.Text(c, "设置图标").FontSize(16).Bold()
 			a.muted(c, "为 "+a.iconTag+" 选择一个 emoji, 显示在侧边栏中。")
 			ui.Grid(c).Columns(8).Gap(6).Children(func() {
 				for _, e := range tagEmojis {
-					b := ui.Box(c.Key(e)).Size(34, 34).Center().Radius(8).Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(e)
+					b := ui.Box(c.Key(e)).Size(34, 34).Center().Radius(8).Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(e).Transition(hoverFade)
+					pressScale(b)
 					if a.iconText == e {
 						b.Background(a.pal.primarySoft)
 					} else if b.Hovered() {
@@ -424,9 +430,13 @@ func (a *App) heatmap(c *ui.Context) {
 				if offset < 0 {
 					cell.Opacity(0.35)
 				}
+				// 指针移上的格子轻轻放大
+				scale := float32(1)
 				if cell.Hovered() {
-					cell.Scale(1.2, 1.2).ZIndex(1)
+					scale = 1.2
+					cell.ZIndex(1)
 				}
+				cell.AnimatePose(ui.Pose{Scale: scale}, ui.Snappy)
 				if cell.Clicked() {
 					if ds == todayText || a.filterDate == ds {
 						a.page = pageNotes

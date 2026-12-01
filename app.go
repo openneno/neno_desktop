@@ -79,6 +79,9 @@ type App struct {
 	// 删除确认
 	confirmDelete bool
 	deleteID      string
+	// 正在删除的笔记: 先淡出、收起, 动画结束后再从数据中删除
+	leaving map[string]*leavingNote
+	frame   int // 第几帧, 用来判断正在删除的笔记是否还显示着
 
 	// 侧边栏的标签
 	tagsOpen    map[string]bool
@@ -153,6 +156,7 @@ func newApp(ctx context.Context, store *neno.Store, engine *neno.Engine, cfg *co
 		mdCache:      map[string]mdEntry{},
 		bitmaps:      map[string]*bitmapEntry{},
 		views:        map[string]*bitmapEntry{},
+		leaving:      map[string]*leavingNote{},
 		version:      1,
 	}
 	a.isDark = mygo.Theme.IsDark
@@ -379,6 +383,7 @@ func (a *App) prepareFrame(c *ui.Context) {
 }
 
 func (a *App) view(c *ui.Context) {
+	a.frame++
 	a.prepareFrame(c)
 	a.shortcuts(c)
 	p := a.pal
@@ -402,18 +407,21 @@ func (a *App) view(c *ui.Context) {
 		if a.sidebarInline() {
 			a.sidebar(c)
 		}
-		ui.Column(c.Key("page")).Grow(1).MinWidth(0).Children(func() {
+		ui.Column(c.Key("page")).Grow(1).MinWidth(0).Transition(widthGlide).Children(func() {
 			a.titleBar(c)
-			switch a.page {
-			case pageDaily:
-				a.dailyPage(c)
-			case pageLuck:
-				a.luckPage(c)
-			case pageSettings:
-				a.settingsPage(c)
-			default:
-				a.notesPage(c)
-			}
+			// 切换页面时新页面轻轻上浮淡入
+			ui.Column(c.Key(a.page)).Grow(1).MinHeight(0).Transition(pageEnter).Children(func() {
+				switch a.page {
+				case pageDaily:
+					a.dailyPage(c)
+				case pageLuck:
+					a.luckPage(c)
+				case pageSettings:
+					a.settingsPage(c)
+				default:
+					a.notesPage(c)
+				}
+			})
 		})
 	})
 	a.dropOverlay(c)
@@ -424,6 +432,7 @@ func (a *App) view(c *ui.Context) {
 	a.shareDialog(c)
 	a.deleteDialog(c)
 	a.tagDialogs(c)
+	a.finishLeaving(c)
 }
 
 func (a *App) shortcuts(c *ui.Context) {
@@ -461,7 +470,8 @@ func (a *App) card(c *ui.Context) ui.Element {
 func (a *App) iconButton(c *ui.Context, ic *ui.SVG, label string) ui.Element {
 	p := a.pal
 	b := ui.Box(c).Size(30, 30).Center().Radius(8).Cursor(ui.CursorPointer).Label(label).Tooltip(label).
-		Focusable().Role(ui.RoleButton)
+		Focusable().Role(ui.RoleButton).Transition(hoverFade)
+	pressScale(b)
 	if b.Hovered() {
 		b.Background(p.surface3)
 	}

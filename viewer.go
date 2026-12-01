@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"time"
 
 	"github.com/egoist/mygo/ui"
 
@@ -76,7 +75,7 @@ func (a *App) pictureDialog(c *ui.Context) {
 		}
 	}
 	ui.DialogBase(c, &v.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(10, 10, 12, 0.95))
+		backdrop.Background(ui.RGBA(10, 10, 12, 0.95)).Transition(backdropFade)
 		panel.Fill().Label("查看图片")
 		w, h := c.Size()
 		multi := len(v.items) > 1
@@ -142,7 +141,7 @@ func (a *App) pictureDialog(c *ui.Context) {
 					Shadow(0, 16, 40, -8, ui.RGBA(0, 0, 0, 0.6)).
 					Label(fmt.Sprintf("第 %d 张, 共 %d 张", v.index+1, len(v.items)))
 				// 切换时淡入
-				img.Transition(ui.ElementTransition{Duration: 180 * time.Millisecond, Enter: &ui.Motion{Opacity: 0}})
+				img.Transition(ui.ElementTransition{Duration: motionBase, Enter: &ui.Motion{Opacity: 0, Scale: 0.97}})
 				onImage = img.Hovered()
 			})
 			if area.Clicked() && !onImage {

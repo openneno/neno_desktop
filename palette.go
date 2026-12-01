@@ -121,9 +121,9 @@ func (a *App) paletteDialog(c *ui.Context) {
 		it.run()
 	}
 	ui.DialogBase(c, &ps.open, func(backdrop, panel ui.Element) {
-		backdrop.Background(ui.RGBA(0, 0, 0, 0.25)).AlignItems(ui.Center).Justify(ui.Start).Padding(80, 16, 16, 16)
+		backdrop.Background(ui.RGBA(0, 0, 0, 0.25)).AlignItems(ui.Center).Justify(ui.Start).Padding(80, 16, 16, 16).Transition(backdropFade)
 		panel.Width(560).MaxWidthPercent(100).Background(p.surface).Radius(14).Border(1, p.lineStrong).
-			Shadow(0, 24, 48, -12, ui.RGBA(0, 0, 0, 0.35)).Clip().Label("命令面板")
+			Shadow(0, 24, 48, -12, ui.RGBA(0, 0, 0, 0.35)).Clip().Label("命令面板").Transition(dialogPop)
 		ui.Row(c).Gap(10).AlignItems(ui.Center).Padding(12, 16).BorderWidth(0, 0, 1, 0).BorderColor(p.line).Children(func() {
 			ui.Icon(c, icSearch).FontSize(17).TextColor(p.ink3)
 			in := ui.TextInput(c, &ps.query).Placeholder("输入命令、标签或笔记内容…").AutoFocus().Grow(1).
@@ -154,7 +154,7 @@ func (a *App) paletteDialog(c *ui.Context) {
 						ui.Text(c.Key("k:"+it.kind), it.kind).FontSize(11).TextColor(p.ink3).Padding(8, 10, 4, 10)
 					}
 					row := ui.Row(c.Key(it.kind+":"+it.label+it.hint)).Gap(10).AlignItems(ui.Center).Padding(8, 10).Radius(8).
-						Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(it.label)
+						Cursor(ui.CursorPointer).Role(ui.RoleButton).Label(it.label).Transition(hoverFade)
 					if i == ps.index {
 						row.Background(p.primarySoft)
 						row.ScrollIntoView()

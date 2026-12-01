@@ -191,11 +191,11 @@ func (a *App) shareDialog(c *ui.Context) {
 		a.share.open = false
 		return
 	}
-	ui.Modal(c, &a.share.open, func() {
+	a.modal(c, &a.share.open, func() {
 		p := a.pal
-		_, h := c.Size()
+		w, h := dialogSize(c, 480, 0.9)
 		tpl := a.shareTemplate()
-		ui.Column(c).Width(480).MaxHeight(h * 0.9).Children(func() {
+		ui.Column(c).Width(w).MaxHeight(h).Children(func() {
 			ui.Row(c).Padding(14, 16, 10, 20).AlignItems(ui.Center).Children(func() {
 				ui.Text(c, "分享").FontSize(16).Bold().Grow(1)
 				if a.iconButton(c, icClose, "关闭").Clicked() {

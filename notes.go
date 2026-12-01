@@ -69,7 +69,8 @@ const collapsedHeight = 240
 func (a *App) noteCard(c *ui.Context, n *neno.Note, o cardOptions) {
 	p := a.pal
 	if cp := a.editing[n.ID]; cp != nil && !o.inDetail {
-		ui.Column(c.Key(n.ID)).Children(func() {
+		// 进入编辑时编辑器淡入, 所在的行高度平滑变化
+		ui.Column(c.Key("edit:" + n.ID)).Transition(popIn).Children(func() {
 			a.composerView(c, cp, composerOptions{minHeight: 80, maxHeight: 480, autoFocus: true,
 				onSent:   func() { delete(a.editing, n.ID) },
 				onCancel: func() { delete(a.editing, n.ID) },
@@ -79,6 +80,8 @@ func (a *App) noteCard(c *ui.Context, n *neno.Note, o cardOptions) {
 	}
 	// 卡片: 平时只有很淡的边框, 指针移上去或选中时才显示操作按钮
 	card := ui.Column(c.Key(n.ID)).Background(p.surface).Radius(12).Border(1, p.line).Padding(12, 18, 12, 18).Gap(8)
+	// 悬停、选中时边框渐变; 删除时淡出
+	card.Transition(hoverFade)
 	menuOpen := a.cardMenuOpen[n.ID]
 	if menuOpen == nil {
 		menuOpen = new(bool)
@@ -106,14 +109,19 @@ func (a *App) noteCard(c *ui.Context, n *neno.Note, o cardOptions) {
 			}
 			ui.Spacer(c)
 			action := func(ic *ui.SVG, label string) ui.Element {
-				b := ui.Box(c.Key(label)).Size(26, 26).Center().Radius(6).Label(label).Tooltip(label).Cursor(ui.CursorPointer).Role(ui.RoleButton)
+				b := ui.Box(c.Key(label)).Size(26, 26).Center().Radius(6).Label(label).Tooltip(label).Cursor(ui.CursorPointer).Role(ui.RoleButton).
+					Transition(hoverFade)
+				pressScale(b)
 				if b.Hovered() {
 					b.Background(p.surface3)
 					onAction = true
 				}
-				if !hot {
-					b.Opacity(0)
+				// 指针移上卡片时淡入, 离开时淡出
+				show := float32(0)
+				if hot {
+					show = 1
 				}
+				fadeTo(b, "show", show)
 				b.Children(func() { ui.Icon(c, ic).FontSize(15).TextColor(p.ink3) })
 				return b
 			}
@@ -134,7 +142,7 @@ func (a *App) noteCard(c *ui.Context, n *neno.Note, o cardOptions) {
 		if n.ParentID != "" && !o.inDetail {
 			parent := a.store.Note(n.ParentID)
 			row := ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(6, 10).Radius(8).Background(p.surface2).Cursor(ui.CursorPointer).
-				Label("查看原笔记").Tooltip("查看原笔记")
+				Label("查看原笔记").Tooltip("查看原笔记").Transition(hoverFade)
 			row.Children(func() {
 				ui.Icon(c, icParent).FontSize(14).TextColor(p.ink3)
 				text := "原笔记已删除"
@@ -286,7 +294,7 @@ func (a *App) deleteDialog(c *ui.Context) {
 		a.confirmDelete = false
 		return
 	}
-	ui.Modal(c, &a.confirmDelete, func() {
+	a.modal(c, &a.confirmDelete, func() {
 		p := a.pal
 		ui.Column(c).Width(380).Padding(20).Gap(12).Children(func() {
 			ui.Text(c, "删除这条笔记?").FontSize(16).Bold()
@@ -301,7 +309,7 @@ func (a *App) deleteDialog(c *ui.Context) {
 					id := a.deleteID
 					a.confirmDelete = false
 					delete(a.editing, id)
-					a.store.Delete(id)
+					a.removeNote(id)
 				}
 			})
 		})
@@ -320,12 +328,22 @@ func (a *App) detailDialog(c *ui.Context) {
 	if a.detailInline() {
 		return // 显示在右侧面板
 	}
-	ui.Modal(c, &a.detailOpen, func() {
-		_, h := c.Size()
-		ui.Column(c).Width(620).MaxHeight(h * 0.88).Children(func() {
+	a.modal(c, &a.detailOpen, func() {
+		w, h := dialogSize(c, 620, 0.88)
+		ui.Column(c).Width(w).MaxHeight(h).Children(func() {
 			a.detailBody(c, n, true)
 		})
 	})
+}
+
+// dialogInset 是 ui.Modal 的面板占去的宽高: 面板离窗口边缘 20, 内边距 20, 两边共 80。
+const dialogInset = 80
+
+// dialogSize 返回对话框内容的宽度和最大高度: 宽度最多 width, 高度最多窗口的 heightRatio,
+// 都不超出 ui.Modal 的面板, 窗口窄时内容不会伸到面板外面。
+func dialogSize(c *ui.Context, width, heightRatio float32) (float32, float32) {
+	ww, wh := c.Size()
+	return max(min(width, ww-dialogInset), 0), max(min(wh*heightRatio, wh-dialogInset), 0)
 }
 
 // detailPanel 在窗口够宽时把笔记详情和批注显示在右侧, 不遮住列表。
@@ -336,8 +354,9 @@ func (a *App) detailPanel(c *ui.Context) {
 		return
 	}
 	p := a.pal
+	// 面板从右边滑进来, 列表同时平滑变窄; 关闭时反过来
 	ui.Column(c.Key("detail")).Width(detailWidth).Shrink(0).Background(p.surface).
-		BorderWidth(0, 0, 0, 1).BorderColor(p.line).Children(func() {
+		BorderWidth(0, 0, 0, 1).BorderColor(p.line).Transition(panelSlide).Children(func() {
 		a.detailBody(c, n, false)
 	})
 }
@@ -356,7 +375,8 @@ func (a *App) detailBody(c *ui.Context, n *neno.Note, dialog bool) {
 		}
 	})
 	ui.Scroll(c).Grow(1).Shrink(1).Children(func() {
-		ui.Column(c).Padding(0, 16, 20, 16).Gap(10).Children(func() {
+		// 换一条笔记时, 内容轻轻上浮淡入, 不整块闪一下
+		ui.Column(c.Key("detail:"+n.ID)).Padding(0, 16, 20, 16).Gap(10).Transition(pageEnter).Children(func() {
 			if parent := a.store.Note(n.ParentID); parent != nil {
 				row := ui.Row(c).Gap(6).AlignItems(ui.Center).Padding(6, 10).Radius(8).Background(p.surface2).Cursor(ui.CursorPointer).
 					Tooltip("查看原笔记")
@@ -374,14 +394,20 @@ func (a *App) detailBody(c *ui.Context, n *neno.Note, dialog bool) {
 				ui.Text(c, fmt.Sprintf("批注 · %d", len(children))).FontSize(13).TextColor(p.ink3).MarginY(4)
 			}
 			for _, child := range children {
-				ui.Column(c.Key(child.ID)).Children(func() {
-					a.noteCard(c, child, cardOptions{inDetail: true})
-					if cc := a.store.ChildCount(child.ID); cc > 0 {
-						l := ui.Text(c, fmt.Sprintf("查看 %d 条批注", cc)).FontSize(13).TextColor(p.primaryText).Cursor(ui.CursorPointer).Padding(4, 18)
-						if l.Clicked() {
-							a.openDetail(child.ID)
+				col := ui.Column(c.Key(child.ID))
+				if isFresh(child.Created()) {
+					col.Transition(noteEnter)
+				}
+				col.Children(func() {
+					a.noteBox(c, child.ID, func() {
+						a.noteCard(c, child, cardOptions{inDetail: true})
+						if cc := a.store.ChildCount(child.ID); cc > 0 {
+							l := ui.Text(c, fmt.Sprintf("查看 %d 条批注", cc)).FontSize(13).TextColor(p.primaryText).Cursor(ui.CursorPointer).Padding(4, 18)
+							if l.Clicked() {
+								a.openDetail(child.ID)
+							}
 						}
-					}
+					})
 				})
 			}
 			if a.detailComp != nil {

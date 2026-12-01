@@ -504,7 +504,7 @@ func (a *App) tagPopup(c *ui.Context, cp *composer, caret ui.Rect) {
 		Background(p.surface).Radius(10).Border(1, p.lineStrong).Shadow(0, 12, 32, -8, ui.RGBA(0, 0, 0, 0.25)).
 		ZIndex(10).Children(func() {
 		for i, t := range cp.tagChoices {
-			row := ui.Row(c.Key(t)).Gap(8).AlignItems(ui.Center).Padding(6, 10).Radius(6).Cursor(ui.CursorPointer)
+			row := ui.Row(c.Key(t)).Gap(8).AlignItems(ui.Center).Padding(6, 10).Radius(6).Cursor(ui.CursorPointer).Transition(hoverFade)
 			if i == cp.tagIndex {
 				row.Background(p.primarySoft)
 			} else if row.Hovered() {
@@ -560,12 +560,19 @@ func (a *App) imageStrip(c *ui.Context, cp *composer) {
 	})
 }
 
+// 工具栏放下全部内容需要的宽度: 10 个 30 宽的工具、分隔线、提示和发送按钮, 加上间距和内边距。
+const (
+	toolbarHintWidth = 500 // 全部工具和"Ctrl ↵ 发送"
+	toolbarFullWidth = 420 // 全部工具, 没有提示
+)
+
 func (a *App) composerToolbar(c *ui.Context, cp *composer, o composerOptions) {
 	p := a.pal
 	f := cp.doc.Formatting()
 	tool := func(ic *ui.SVG, label string, on bool) ui.Element {
 		b := ui.Box(c.Key(label)).Size(30, 30).Center().Radius(7).Cursor(ui.CursorPointer).Label(label).Tooltip(label).
-			Focusable().Role(ui.RoleButton).KeepFocus()
+			Focusable().Role(ui.RoleButton).KeepFocus().Transition(hoverFade)
+		pressScale(b)
 		switch {
 		case on:
 			b.Background(p.primarySoft)
@@ -589,6 +596,15 @@ func (a *App) composerToolbar(c *ui.Context, cp *composer, o composerOptions) {
 	if o.bare {
 		bar.Padding(8, 14, 10, 14).Shrink(0)
 	}
+	// 按工具栏上一帧的宽度决定显示多少: 放不下时先去掉"Ctrl ↵ 发送", 再只留常用的工具
+	compact, showHint := o.compact, true
+	if w := bar.LayoutBounds().W; w > 0 {
+		compact = compact || w < toolbarFullWidth
+		showHint = w >= toolbarHintWidth
+	} else {
+		c.Invalidate() // 第一帧还没有宽度, 量好后再画一帧
+	}
+	o.compact = compact
 	bar.Children(func() {
 		if tool(icHashtag, "插入标签", false).Clicked() {
 			cp.insertText("#")
@@ -624,6 +640,7 @@ func (a *App) composerToolbar(c *ui.Context, cp *composer, o composerOptions) {
 			}
 		} else {
 			switch {
+			case !showHint:
 			case o.hint != "":
 				ui.Text(c, o.hint).FontSize(12).TextColor(p.ink3).MarginEnd(10).NoWrap()
 			case !o.compact && !o.noHint:

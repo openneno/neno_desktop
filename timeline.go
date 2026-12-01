@@ -111,23 +111,34 @@ func (a *App) notesPage(c *ui.Context) {
 	a.timelineKeys(c, rows)
 
 	ui.Row(c).Grow(1).MinHeight(0).AlignItems(ui.Stretch).Children(func() {
-		ui.Column(c).Grow(1).MinWidth(0).Children(func() {
+		ui.Column(c).Grow(1).MinWidth(0).Transition(widthGlide).Children(func() {
 			a.notesHeader(c)
 			if a.status.Pulling && a.status.Total > 0 {
 				ui.Progress(c, float64(a.status.Done)/float64(max(a.status.Total, 1))).Height(2).Label("正在同步")
 			}
 			a.list.Header = func(i int) bool { return i < len(a.rows) && a.rows[i].kind == rowDay }
+			// 笔记增减、筛选结果变化时, 其他卡片滑到新位置
+			a.list.MoveAnimation = &glide
 			ui.List(c, &a.list, len(rows), func(i int) {
 				r := rows[i]
-				ui.Row(c).Padding(0, a.padX).Children(func() {
+				row := ui.Row(c).Padding(0, a.padX)
+				if r.kind == rowNote && isFresh(r.note.Created()) {
+					// 新笔记撑开位置并淡入
+					row.Transition(noteEnter)
+				}
+				row.Children(func() {
 					ui.Column(c).Grow(1).MaxWidth(contentWidth).Margin(0, ui.Auto).Children(func() {
 						switch r.kind {
 						case rowComposer:
-							a.listHeader(c, filtered, count)
+							// 展开、收起编辑器时高度平滑变化
+							smoothHeight(c, func() { a.listHeader(c, filtered, count) })
 						case rowDay:
 							a.dayHeader(c, r)
 						case rowNote:
-							a.noteCard(c, r.note, cardOptions{collapsible: true, keyword: a.search, selected: a.selected == r.note.ID})
+							// 高度变化(编辑、展开)平滑过渡, 删除时淡出并收起
+							a.noteBox(c, r.note.ID, func() {
+								a.noteCard(c, r.note, cardOptions{collapsible: true, keyword: a.search, selected: a.selected == r.note.ID})
+							})
 						default:
 							a.listFooter(c, filtered, count)
 						}
@@ -200,9 +211,12 @@ func (a *App) listHeader(c *ui.Context, filtered bool, count int) {
 			if a.composerOpen || !a.composer.empty() {
 				focus := a.focusComposer
 				a.focusComposer = false
-				a.composerView(c, a.composer, composerOptions{minHeight: 64, maxHeight: 360, autoFocus: focus,
-					onBlurEmpty: func() { a.composerOpen = false },
-					onEscape:    func() { a.composerOpen = false; a.blurAll = true },
+				// 展开的编辑器淡入(这一行的高度同时平滑撑开)
+				ui.Column(c.Key("composer-open")).Transition(popIn).Children(func() {
+					a.composerView(c, a.composer, composerOptions{minHeight: 64, maxHeight: 360, autoFocus: focus,
+						onBlurEmpty: func() { a.composerOpen = false },
+						onEscape:    func() { a.composerOpen = false; a.blurAll = true },
+					})
 				})
 			} else {
 				a.collapsedComposer(c)
@@ -234,6 +248,7 @@ func (a *App) collapsedComposer(c *ui.Context) {
 	p := a.pal
 	row := ui.Row(c.Key("compose")).Height(48).Gap(10).AlignItems(ui.Center).Padding(0, 16).Radius(12).
 		Background(p.surface).Border(1, p.line).Cursor(ui.CursorText).Role(ui.RoleButton).Label("写点什么")
+	row.Transition(ui.ElementTransition{Duration: motionBase, Colors: true, Enter: popIn.Enter})
 	if row.Hovered() {
 		row.Border(1, p.lineStrong)
 	}

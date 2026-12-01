@@ -71,6 +71,28 @@ func TestTimelineKeyboardAndDetailPanel(t *testing.T) {
 	if a.detailInline() || !tt.HasText("笔记详情") {
 		t.Fatal("narrow window should use the dialog")
 	}
+	// 窗口比对话框还窄时, 内容不能伸到面板外面
+	tt.SetSize(600, 760)
+	tt.Frame()
+	r, ok := tt.Find("笔记详情")
+	if !ok {
+		t.Fatal("dialog title not found")
+	}
+	if right := r.X + r.W; right > 600-40 {
+		t.Fatalf("dialog content overflows the panel: title row ends at %v", right)
+	}
+	snapshot(t, tt, "23-detail-dialog-narrow")
+	// 窗口最窄时, 编辑器工具栏的按钮也不能伸到面板外面
+	tt.SetSize(minWindowWidth, 760)
+	tt.Frame()
+	send, ok := tt.Find("发送")
+	if !ok {
+		t.Fatal("send button not found")
+	}
+	if right := send.X + send.W; right > minWindowWidth-40 {
+		t.Fatalf("toolbar overflows the dialog at the minimum width: send button ends at %v", right)
+	}
+	snapshot(t, tt, "24-detail-dialog-min")
 }
 
 func TestCollapsedComposerAndN(t *testing.T) {

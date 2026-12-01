@@ -110,7 +110,8 @@ func (a *App) appearanceSection(c *ui.Context) {
 		for _, tc := range themeColors {
 			sel := a.cfg.s.ThemeColor == tc.key
 			b := ui.Column(c.Key(tc.key)).AlignItems(ui.Center).Gap(6).Padding(8).Radius(10).Width(76).
-				Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(tc.name)
+				Cursor(ui.CursorPointer).Focusable().Role(ui.RoleButton).Label(tc.name).Transition(hoverFade)
+			pressScale(b)
 			if sel {
 				b.Background(p.surface2)
 			} else if b.Hovered() {

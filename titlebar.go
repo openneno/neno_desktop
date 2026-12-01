@@ -153,12 +153,13 @@ func (a *App) sidebarDrawer(c *ui.Context) {
 		return
 	}
 	page, tag, date := a.page, a.filterTag, a.filterDate
-	scrim := ui.Box(c.Key("scrim")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(ui.RGBA(0, 0, 0, 0.28)).ZIndex(20)
+	scrim := ui.Box(c.Key("scrim")).Absolute().Top(0).Left(0).Right(0).Bottom(0).Background(ui.RGBA(0, 0, 0, 0.28)).ZIndex(20).
+		Transition(backdropFade)
 	if scrim.Clicked() {
 		a.drawerOpen = false
 	}
 	ui.Row(c.Key("drawer")).Absolute().Top(0).Left(0).Bottom(0).ZIndex(21).Background(a.pal.canvas).
-		Shadow(0, 0, 32, 0, ui.RGBA(0, 0, 0, 0.25)).Children(func() {
+		Shadow(0, 0, 32, 0, ui.RGBA(0, 0, 0, 0.25)).Transition(drawerSlide).Children(func() {
 		a.sidebar(c)
 	})
 	if c.Shortcut(0, ui.KeyEscape) {
