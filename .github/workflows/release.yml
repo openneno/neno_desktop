@@ -1,6 +1,6 @@
 # 发版: 修改 mygo.json 的 version 和 CHANGELOG.md, 提交后推送同名的 tag:
 #
-#   git tag v0.3.0 && git push origin v0.3.0
+#   git tag v0.3.1 && git push origin v0.3.1
 #
 # 三个平台同时构建并上传安装包和自动更新的文件, 全部成功后发布 Release,
 # 已安装的桌面版会提示更新。签名更新的私钥保存在仓库的 MYGO_UPDATER_PRIVATE_KEY secret 中。

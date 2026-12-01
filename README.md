@@ -89,8 +89,8 @@ go tool mygo build    # 打包到 build/<os>-<arch>/
 2. 提交后推送同名的 tag：
 
    ```sh
-   git tag v0.3.0
-   git push origin v0.3.0
+   git tag v0.3.1
+   git push origin v0.3.1
    ```
 
 [Release 工作流](.github/workflows/release.yml) 会在三个平台上同时构建安装包和自动更新文件，全部成功后发布 Release。tag 必须与 `mygo.json` 的版本一致，否则不会构建。
